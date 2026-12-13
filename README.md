@@ -153,7 +153,7 @@ npm run lint    # ESLint (runs in CI)
 | Phase | Status | Focus |
 |-------|--------|-------|
 | **Phase 1** | ✅ **Done** | Repo init, Next.js 15 + TS + Tailwind, types, CI skeleton |
-| **Phase 2** | ⬜ Planned | `/api/process` endpoint, YouTube transcript + Gemini 2.5 Flash structured output, Zod validation |
+| **Phase 2** | ✅ **Done** | `/api/process` endpoint, YouTube transcript + Gemini 2.5 Flash structured output, strict JSON schema |
 | **Phase 3** | ⬜ Planned | Bento Dashboard UI: Executive Hook, Mental Model cards, Quiz, 3D Flip Flashcards (Framer Motion + WebGL), Challenges |
 | **Phase 4** | ⬜ Planned | Local Library (IndexedDB), Progress Analytics, PWA, Offline, Deploy to Vercel |
 

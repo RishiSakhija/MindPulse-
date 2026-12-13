@@ -251,3 +251,85 @@ export const MIND_PULSE_CONFIG = {
   FLASHCARD_MIN_EASE_FACTOR: 1.3,
   MASTERY_THRESHOLD: 80,
 } as const;
+
+/**
+ * ==========================================
+ * GEMINI 2.5 FLASH RESPONSE SCHEMA TYPES
+ * These match the exact structured output schema
+ * ==========================================
+ */
+
+/**
+ * Executive hook with structured fields
+ */
+export interface GeminiExecutiveHook {
+  coreThesis: string;
+  paradigmShift: string;
+  estimatedMinutesSaved: number;
+}
+
+/**
+ * Mental model from Gemini (simplified for schema)
+ */
+export interface GeminiMentalModel {
+  title: string;
+  tagline: string;
+  howItWorks: string;
+  whenToApply: string;
+}
+
+/**
+ * Quiz question from Gemini (scenario-based MCQ)
+ */
+export interface GeminiQuizQuestion {
+  id: string;
+  question: string;
+  options: [string, string, string, string]; // Exactly 4 choices
+  correctIndex: 0 | 1 | 2 | 3;
+  explanation: string;
+}
+
+/**
+ * Flashcard from Gemini (atomic, high-retention)
+ */
+export interface GeminiFlashcard {
+  id: string;
+  front: string;
+  back: string;
+  tag: string;
+}
+
+/**
+ * Action challenge from Gemini (5-minute micro-experiment)
+ */
+export interface GeminiActionChallenge {
+  title: string;
+  durationMinutes: 5;
+  steps: [string, string, string] | [string, string, string, string]; // 3-4 steps
+}
+
+/**
+ * Complete Gemini structured response
+ */
+export interface GeminiAnalysisResponse {
+  executiveHook: GeminiExecutiveHook;
+  mentalModels: GeminiMentalModel[];
+  quiz: GeminiQuizQuestion[];
+  flashcards: GeminiFlashcard[];
+  actionChallenge: GeminiActionChallenge;
+}
+
+/**
+ * Type guard to validate Gemini response structure
+ */
+export function isGeminiAnalysisResponse(obj: unknown): obj is GeminiAnalysisResponse {
+  if (!obj || typeof obj !== 'object') return false;
+  const o = obj as Record<string, unknown>;
+  return (
+    typeof o.executiveHook === 'object' && o.executiveHook !== null &&
+    Array.isArray(o.mentalModels) &&
+    Array.isArray(o.quiz) &&
+    Array.isArray(o.flashcards) &&
+    typeof o.actionChallenge === 'object' && o.actionChallenge !== null
+  );
+}
