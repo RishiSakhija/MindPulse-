@@ -17,6 +17,7 @@ import type { QuizQuestion } from "@/types/mindpulse";
 interface ActiveQuizProps {
   questions: QuizQuestion[];
   onComplete?: (score: number, total: number) => void;
+  onQuizComplete?: (scorePercentage: number) => void;
 }
 
 const OPTION_LABELS = ["A", "B", "C", "D"] as const;
@@ -34,7 +35,7 @@ function getCorrectIndex(question: QuizQuestion): number {
   return question.options.findIndex((opt) => opt === correct);
 }
 
-export function ActiveQuiz({ questions, onComplete }: ActiveQuizProps) {
+export function ActiveQuiz({ questions, onComplete, onQuizComplete }: ActiveQuizProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [showExplanation, setShowExplanation] = useState(false);
@@ -108,13 +109,15 @@ export function ActiveQuiz({ questions, onComplete }: ActiveQuizProps) {
     if (!showExplanation) return;
 
     if (isLastQuestion) {
+      const percentage = Math.round((score / questions.length) * 100);
       setIsComplete(true);
       onComplete?.(score, questions.length);
+      onQuizComplete?.(percentage);
     } else {
       setCurrentIndex((prev) => prev + 1);
       setShowExplanation(false);
     }
-  }, [showExplanation, isLastQuestion, score, questions.length, onComplete]);
+  }, [showExplanation, isLastQuestion, score, questions.length, onComplete, onQuizComplete]);
 
   const handleRetake = useCallback(() => {
     setCurrentIndex(0);

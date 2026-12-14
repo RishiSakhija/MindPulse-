@@ -27,9 +27,20 @@ interface BentoDashboardProps {
   episode: SavedEpisode;
   onToggleChallengeStep?: (stepIndex: number) => void;
   onProcessAnother?: () => void;
+  onQuizComplete?: (scorePercentage: number) => void;
 }
 
-export function BentoDashboard({ episode, onToggleChallengeStep, onProcessAnother }: BentoDashboardProps) {
+function handleQuizCompleteCallback(onQuizComplete: BentoDashboardProps["onQuizComplete"], score: number, total: number) {
+  const percentage = Math.round((score / total) * 100);
+  console.log(`Quiz completed: ${score}/${total} (${percentage}%)`);
+  onQuizComplete?.(percentage);
+}
+
+function handleMasteryChangeCallback(mastered: number, total: number) {
+  console.log(`Flashcard mastery: ${mastered}/${total}`);
+}
+
+export function BentoDashboard({ episode, onToggleChallengeStep, onProcessAnother, onQuizComplete }: BentoDashboardProps) {
   const { analysis } = episode;
   const [activeTab, setActiveTab] = useState<"quiz" | "flashcards">("quiz");
   const [expandedModels, setExpandedModels] = useState<Set<number>>(new Set());
@@ -38,14 +49,6 @@ export function BentoDashboard({ episode, onToggleChallengeStep, onProcessAnothe
   const quizQuestions = analysis.quizQuestions || [];
   const flashcards = analysis.flashcards || [];
   const actionChallenge = analysis.actionChallenges?.[0];
-
-  const handleQuizComplete = useCallback((score: number, total: number) => {
-    console.log(`Quiz completed: ${score}/${total} (${Math.round((score/total)*100)}%)`);
-  }, []);
-
-  const handleMasteryChange = useCallback((mastered: number, total: number) => {
-    console.log(`Flashcard mastery: ${mastered}/${total}`);
-  }, []);
 
   return (
     <motion.div
@@ -89,8 +92,8 @@ export function BentoDashboard({ episode, onToggleChallengeStep, onProcessAnothe
             onTabChange={setActiveTab}
             quizQuestions={quizQuestions}
             flashcards={flashcards}
-            onQuizComplete={handleQuizComplete}
-            onMasteryChange={handleMasteryChange}
+            onQuizComplete={onQuizComplete}
+            onMasteryChange={handleMasteryChangeCallback}
           />
         </div>
 
@@ -585,7 +588,7 @@ interface InteractivePracticeTabsProps {
   onTabChange: (tab: "quiz" | "flashcards") => void;
   quizQuestions: SavedEpisode["analysis"]["quizQuestions"];
   flashcards: SavedEpisode["analysis"]["flashcards"];
-  onQuizComplete: (score: number, total: number) => void;
+  onQuizComplete?: (scorePercentage: number) => void;
   onMasteryChange: (mastered: number, total: number) => void;
 }
 
@@ -686,7 +689,8 @@ function InteractivePracticeTabs({
             >
               <ActiveQuiz
                 questions={quizQuestions!}
-                onComplete={onQuizComplete}
+                onComplete={(score, total) => handleQuizCompleteCallback(onQuizComplete, score, total)}
+                onQuizComplete={onQuizComplete}
               />
             </motion.div>
           )}

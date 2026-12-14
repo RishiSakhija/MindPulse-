@@ -353,5 +353,7 @@ export function createSavedEpisode(
     tags: [],
     isFavorite: false,
     customNotes: undefined,
+    completedChallengeSteps: [],
+    quizBestScore: undefined,
   };
 }

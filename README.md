@@ -155,7 +155,62 @@ npm run lint    # ESLint (runs in CI)
 | **Phase 1** | ✅ **Done** | Repo init, Next.js 15 + TS + Tailwind, types, CI skeleton |
 | **Phase 2** | ✅ **Done** | `/api/process` endpoint, YouTube transcript + Gemini 2.5 Flash structured output, strict JSON schema |
 | **Phase 3** | ✅ **Done** | Bento Dashboard UI: Executive Hook, Mental Model cards, Active-Recall Quiz, 3D Flip Flashcards (Framer Motion), 5-min Challenges |
-| **Phase 4** | ⬜ Planned | Local Library (IndexedDB), Progress Analytics, PWA, Offline, Deploy to Vercel |
+| **Phase 4** | ✅ **Done** | Local searchable library, progress persistence, JSON backup/restore, Docker & Vercel deployment |
+
+---
+
+## 🚀 Deployment & Usage Guide
+
+### 1. Local Daily Workflow
+```bash
+# Start development server
+npm run dev
+# → Open http://localhost:3000
+```
+- Paste any YouTube podcast/lecture URL into the command bar
+- Watch the animated pipeline extract transcript → distill mental models → generate quiz & flashcards
+- Your processed episodes are automatically saved to the **Knowledge Library** (⌘K)
+- Progress (quiz scores, completed challenges, mastered flashcards) persists across reloads
+
+### 2. One-Click Cloud Deploy (Vercel)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FRishiSakhija%2FMindPulse-.git)
+
+1. Push this repo to your GitHub account
+2. Import in Vercel → **Add Environment Variable**: `GEMINI_API_KEY` (get from [Google AI Studio](https://aistudio.google.com/apikey))
+3. Deploy → Your MindPulse instance is live at `*.vercel.app`
+
+**Required Environment Variable:**
+| Key | Value | Description |
+|-----|-------|-------------|
+| `GEMINI_API_KEY` | `your_key_here` | Google Gemini API key for AI analysis |
+
+### 3. Docker Self-Hosted Run
+```bash
+# Build image
+docker build -t mindpulse .
+
+# Run container (loads .env.local for GEMINI_API_KEY)
+docker run -d \
+  --name mindpulse \
+  -p 3000:3000 \
+  --env-file .env.local \
+  mindpulse
+
+# Or with explicit env var
+docker run -d \
+  --name mindpulse \
+  -p 3000:3000 \
+  -e GEMINI_API_KEY=your_key_here \
+  mindpulse
+
+# Access at http://localhost:3000
+```
+
+**Production notes:**
+- Uses multi-stage build (Node 20 Alpine) for minimal image size (~150MB)
+- Runs as non-root user (`nextjs:nodejs`)
+- Standalone output for fast cold starts
+- Health check on `/api/process` endpoint
 
 ---
 

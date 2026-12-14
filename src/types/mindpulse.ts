@@ -121,6 +121,10 @@ export interface SavedEpisode {
   tags: string[];
   isFavorite: boolean;
   customNotes?: string;
+  /** Indices of completed action challenge steps (0-based) */
+  completedChallengeSteps: number[];
+  /** Best quiz score percentage achieved */
+  quizBestScore?: number;
 }
 
 /**
