@@ -39,7 +39,7 @@ const stages: readonly PipelineStage[] = [
   {
     id: "analysis",
     icon: Brain,
-    label: "Stripping fluff & distilling mental models via Gemini 2.5",
+    label: "Stripping fluff & distilling mental models via Gemini 3.5",
     description: "Structured JSON extraction with first-principles frameworks",
   },
   {
@@ -80,7 +80,7 @@ export function PipelineLoader({ elapsedMs = 0 }: PipelineLoaderProps) {
             className="w-2 h-2 rounded-full bg-accent"
           />
           <span className="text-sm font-medium text-muted-foreground font-mono">
-            Processing with Gemini 2.5 Flash
+            Processing with Gemini 3.5 Flash-Lite
           </span>
         </div>
         <h2 className="text-2xl font-semibold tracking-tight mb-2">Distilling Your Episode</h2>

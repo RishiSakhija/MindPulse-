@@ -7,7 +7,7 @@
 [![Next.js 15](https://img.shields.io/badge/Next.js-15-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
-[![Gemini 2.5 Flash](https://img.shields.io/badge/Gemini-2.5_Flash-8E75B2?style=for-the-badge&logo=google&logoColor=white)](https://deepmind.google/technologies/gemini/)
+[![Gemini 3.5 Flash-Lite](https://img.shields.io/badge/Gemini-3.5_Flash--Lite-8E75B2?style=for-the-badge&logo=google&logoColor=white)](https://deepmind.google/technologies/gemini/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 
 </div>
@@ -47,7 +47,7 @@
 flowchart TD
     A[🎬 YouTube URL] --> B[📥 Metadata & Transcript Extractor]
     B --> C{Transcript\nAvailable?}
-    C -- Yes --> D[🤖 Gemini 2.5 Flash\nStructured Output]
+    C -- Yes --> D[🤖 Gemini 3.5 Flash-Lite\nStructured Output]
     C -- No --> E[⚠️ Fallback: Manual\nInput / Whisper API]
     E --> D
     D --> F[📦 MindPulseAnalysis\nSchema Validation]
@@ -153,7 +153,7 @@ npm run lint    # ESLint (runs in CI)
 | Phase | Status | Focus |
 |-------|--------|-------|
 | **Phase 1** | ✅ **Done** | Repo init, Next.js 15 + TS + Tailwind, types, CI skeleton |
-| **Phase 2** | ✅ **Done** | `/api/process` endpoint, YouTube transcript + Gemini 2.5 Flash structured output, strict JSON schema |
+| **Phase 2** | ✅ **Done** | `/api/process` endpoint, YouTube transcript + Gemini 3.5 Flash-Lite structured output, strict JSON schema |
 | **Phase 3** | ✅ **Done** | Bento Dashboard UI: Executive Hook, Mental Model cards, Active-Recall Quiz, 3D Flip Flashcards (Framer Motion), 5-min Challenges |
 | **Phase 4** | ✅ **Done** | Local searchable library, progress persistence, JSON backup/restore, Docker & Vercel deployment |
 

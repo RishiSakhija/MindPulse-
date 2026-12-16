@@ -275,7 +275,7 @@ export default function Home() {
           <div className="flex items-center gap-3">
             <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-muted/50 border border-border">
               <Video className="w-3.5 h-3.5 text-accent" />
-              <span className="text-xs font-medium text-foreground font-mono">Gemini 2.5 Flash</span>
+              <span className="text-xs font-medium text-foreground font-mono">Gemini 3.5 Flash-Lite</span>
             </div>
 
             {/* Library Button */}
@@ -351,7 +351,7 @@ export default function Home() {
                   </h1>
 
                   <p className="text-lg sm:text-xl text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-                    MindPulse uses Gemini 2.5 Flash to extract mental models, generate active-recall quizzes,
+                    MindPulse uses Gemini 3.5 Flash-Lite to extract mental models, generate active-recall quizzes,
                     create 3D flip flashcards, and design 5-minute action challenges — all from any YouTube video.
                   </p>
                 </motion.div>

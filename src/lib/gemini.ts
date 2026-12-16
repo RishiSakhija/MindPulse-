@@ -1,5 +1,5 @@
 /**
- * MindPulse — Gemini 2.5 Flash Extraction Service
+ * MindPulse — Gemini 3.5 Flash-Lite Extraction Service
  * Uses @google/genai (v1+) with structured JSON output via responseSchema
  */
 
@@ -41,6 +41,8 @@ NEVER include markdown, commentary, or extra fields. Output ONLY valid JSON matc
 /**
  * Gemini response schema using @google/genai Type enum
  * Enforces exact structure at the API level
+ * Note: minItems/maxItems/minimum/maximum removed per structured output best practices;
+ * item counts are enforced via SYSTEM_INSTRUCTION instead.
  */
 const GEMINI_RESPONSE_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -143,7 +145,8 @@ function generateId(prefix: string): string {
 function transformGeminiToAnalysis(
   gemini: GeminiAnalysisResponse,
   videoMeta: YouTubeVideoMetadata,
-  processingTimeMs: number
+  processingTimeMs: number,
+  modelUsed: string = 'gemini-3.5-flash-lite'
 ): MindPulseAnalysis {
   const now = new Date().toISOString();
 
@@ -217,7 +220,7 @@ function transformGeminiToAnalysis(
     actionChallenges,
     transcriptSegments: [], // Not included in Gemini response
     processingMetadata: {
-      modelUsed: 'gemini-2.5-flash',
+      modelUsed,
       processingTimeMs,
       transcriptSource: 'youtube-transcript-api',
       tokenUsage: {
@@ -246,8 +249,8 @@ export async function analyzeTranscript(
   const startTime = Date.now();
   const client = getGenAIClient();
 
-  // Cap transcript at ~350k chars (~87k tokens) to stay within limits
-  const MAX_TRANSCRIPT_CHARS = 350_000;
+  // Cap transcript at 120k chars to stay within free-tier per-minute token quotas
+  const MAX_TRANSCRIPT_CHARS = 120_000;
   const cappedTranscript = transcript.length > MAX_TRANSCRIPT_CHARS
     ? transcript.slice(0, MAX_TRANSCRIPT_CHARS) + '\n\n[TRANSCRIPT TRUNCATED FOR LENGTH]'
     : transcript;
@@ -260,71 +263,91 @@ ${cappedTranscript}
 
 Extract the structured analysis per your instructions.`;
 
-  try {
-    const response = await client.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: userPrompt,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        responseMimeType: 'application/json',
-        responseSchema: GEMINI_RESPONSE_SCHEMA,
-        temperature: 0.3, // Lower = more consistent structured output
-        topP: 0.95,
-        topK: 40,
-      },
-    });
+  // Try primary model, fallback to alternative if needed
+  const models = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'] as const;
+  let lastError: Error | null = null;
 
-    const processingTimeMs = Date.now() - startTime;
-
-    // Parse JSON response (already validated by schema)
-    const rawText = response.text?.trim();
-    if (!rawText) {
-      throw new Error('Gemini returned empty response');
-    }
-
-    let geminiData: GeminiAnalysisResponse;
+  for (const model of models) {
     try {
-      geminiData = JSON.parse(rawText) as GeminiAnalysisResponse;
-    } catch (parseError) {
-      throw new Error(`Failed to parse Gemini JSON: ${parseError instanceof Error ? parseError.message : 'Unknown parse error'}`);
-    }
+      const response = await client.models.generateContent({
+        model,
+        contents: userPrompt,
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          responseMimeType: 'application/json',
+          responseSchema: GEMINI_RESPONSE_SCHEMA,
+          temperature: 0.3,
+          topP: 0.95,
+          topK: 40,
+        },
+      });
 
-    // Validate required fields exist
-    if (!geminiData.executiveHook || !geminiData.mentalModels?.length ||
-        !geminiData.quiz?.length || !geminiData.flashcards?.length ||
-        !geminiData.actionChallenge) {
-      throw new Error('Gemini response missing required fields');
-    }
+      const processingTimeMs = Date.now() - startTime;
 
-    // Build minimal video metadata for transformation
-    const videoMeta: YouTubeVideoMetadata = {
-      videoId: '', // Will be filled by caller
-      title: videoTitle,
-      description: '',
-      channelName: author,
-      channelId: '',
-      publishedAt: new Date().toISOString(),
-      durationSeconds: 0,
-      thumbnailUrl: '',
-      tags: [],
-      viewCount: 0,
-      likeCount: 0,
-    };
-
-    return transformGeminiToAnalysis(geminiData, videoMeta, processingTimeMs);
-  } catch (error) {
-    // Re-throw with context
-    if (error instanceof Error) {
-      if (error.message.includes('API_KEY') || error.message.includes('API key')) {
-        throw new Error('Invalid or missing GEMINI_API_KEY. Check .env.local');
+      // Parse JSON response (already validated by schema)
+      const rawText = response.text?.trim();
+      if (!rawText) {
+        throw new Error('Gemini returned empty response');
       }
-      if (error.message.includes('quota') || error.message.includes('429')) {
-        throw new Error('Gemini API quota exceeded. Try again later.');
+
+      let geminiData: GeminiAnalysisResponse;
+      try {
+        geminiData = JSON.parse(rawText) as GeminiAnalysisResponse;
+      } catch (parseError) {
+        throw new Error(`Failed to parse Gemini JSON: ${parseError instanceof Error ? parseError.message : 'Unknown parse error'}`);
       }
-      throw new Error(`Gemini analysis failed: ${error.message}`);
+
+      // Validate required fields exist
+      if (!geminiData.executiveHook || !geminiData.mentalModels?.length ||
+          !geminiData.quiz?.length || !geminiData.flashcards?.length ||
+          !geminiData.actionChallenge) {
+        throw new Error('Gemini response missing required fields');
+      }
+
+      // Build minimal video metadata for transformation
+      const videoMeta: YouTubeVideoMetadata = {
+        videoId: '', // Will be filled by caller
+        title: videoTitle,
+        description: '',
+        channelName: author,
+        channelId: '',
+        publishedAt: new Date().toISOString(),
+        durationSeconds: 0,
+        thumbnailUrl: '',
+        tags: [],
+        viewCount: 0,
+        likeCount: 0,
+      };
+
+      // Pass model used to transform function
+      const analysis = transformGeminiToAnalysis(geminiData, videoMeta, processingTimeMs, model);
+      return analysis;
+
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      console.error(`Raw Gemini API Error (${model}):`, {
+        message: lastError.message,
+        stack: lastError.stack,
+        // Include any additional error properties if available
+        ...(error && typeof error === 'object' ? error : {}),
+      });
+      // Continue to next model fallback
+      continue;
     }
-    throw new Error('Gemini analysis failed with unknown error');
   }
+
+  // All models failed - re-throw with context
+  const error = lastError;
+  if (error) {
+    if (error.message.includes('API_KEY') || error.message.includes('API key')) {
+      throw new Error('Invalid or missing GEMINI_API_KEY. Check .env.local');
+    }
+    if (error.message.includes('quota') || error.message.includes('429')) {
+      throw new Error('Gemini API quota exceeded. Try again later.');
+    }
+    throw new Error(`Gemini analysis failed: ${error.message}`);
+  }
+  throw new Error('Gemini analysis failed with unknown error');
 }
 
 /**
