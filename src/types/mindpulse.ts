@@ -62,7 +62,21 @@ export interface ActionChallenge {
 }
 
 /**
- * Complete analysis result from Gemini 2.5 Flash
+ * Summary structure for comprehensive episode understanding
+ */
+export interface EpisodeSummary {
+  overview: string; // 2-3 paragraph narrative summary
+  keyPoints: string[]; // 6-8 crisp bullet takeaways
+  keyNotes: Array<{
+    topic: string;
+    summary: string;
+    bullets: string[]; // 3-4 detailed bullets per topic
+  }>; // 4-6 chronological/thematic chapter notes
+  notableQuotes: string[]; // 2-3 memorable direct insights
+}
+
+/**
+ * Complete analysis result from Gemini 3.5 Flash-Lite
  */
 export interface MindPulseAnalysis {
   episodeId: string;
@@ -74,13 +88,15 @@ export interface MindPulseAnalysis {
   durationSeconds: number;
   processedAt: string; // ISO 8601
   executiveHook: string; // 2-3 sentence executive summary
-  keyTakeaways: string[]; // 5-7 bullet points
+  keyTakeaways: string[]; // 5-7 bullet points (legacy, kept for backward compat)
   mentalModels: MentalModel[];
   quizQuestions: QuizQuestion[];
   flashcards: Flashcard[];
   actionChallenges: ActionChallenge[];
   transcriptSegments: TranscriptSegment[];
   processingMetadata: ProcessingMetadata;
+  // New structured summary fields
+  summary?: EpisodeSummary;
 }
 
 /**
@@ -125,6 +141,8 @@ export interface SavedEpisode {
   completedChallengeSteps: number[];
   /** Best quiz score percentage achieved */
   quizBestScore?: number;
+  /** Video duration in minutes for display */
+  durationMinutes?: number;
 }
 
 /**
@@ -258,7 +276,7 @@ export const MIND_PULSE_CONFIG = {
 
 /**
  * ==========================================
- * GEMINI 2.5 FLASH RESPONSE SCHEMA TYPES
+ * GEMINI 3.5 FLASH-LITE RESPONSE SCHEMA TYPES
  * These match the exact structured output schema
  * ==========================================
  */
@@ -270,6 +288,20 @@ export interface GeminiExecutiveHook {
   coreThesis: string;
   paradigmShift: string;
   estimatedMinutesSaved: number;
+}
+
+/**
+ * Summary structure from Gemini
+ */
+export interface GeminiSummary {
+  overview: string;
+  keyPoints: string[];
+  keyNotes: Array<{
+    topic: string;
+    summary: string;
+    bullets: string[];
+  }>;
+  notableQuotes: string[];
 }
 
 /**
@@ -317,6 +349,7 @@ export interface GeminiActionChallenge {
  */
 export interface GeminiAnalysisResponse {
   executiveHook: GeminiExecutiveHook;
+  summary: GeminiSummary;
   mentalModels: GeminiMentalModel[];
   quiz: GeminiQuizQuestion[];
   flashcards: GeminiFlashcard[];
@@ -331,6 +364,7 @@ export function isGeminiAnalysisResponse(obj: unknown): obj is GeminiAnalysisRes
   const o = obj as Record<string, unknown>;
   return (
     typeof o.executiveHook === 'object' && o.executiveHook !== null &&
+    typeof o.summary === 'object' && o.summary !== null &&
     Array.isArray(o.mentalModels) &&
     Array.isArray(o.quiz) &&
     Array.isArray(o.flashcards) &&

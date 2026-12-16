@@ -1,6 +1,6 @@
 /**
  * MindPulse — POST /api/process
- * YouTube URL → Metadata + Transcript → Gemini 2.5 Flash → SavedEpisode
+ * YouTube URL → Metadata + Transcript → Gemini 3.5 Flash-Lite → SavedEpisode
  */
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -40,7 +40,6 @@ async function fetchVideoMetadata(videoId: string): Promise<{
 
   const response = await fetch(oembedUrl, {
     headers: { 'User-Agent': 'MindPulse/1.0' },
-    // Next.js 15: no caching for dynamic API routes
     cache: 'no-store',
   });
 
@@ -57,7 +56,6 @@ async function fetchVideoMetadata(videoId: string): Promise<{
     thumbnail_url: string;
   };
 
-  // Prefer maxresdefault, fallback to oEmbed thumbnail
   const maxResThumb = `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`;
   const thumbnailUrl = data.thumbnail_url || maxResThumb;
 
@@ -69,16 +67,36 @@ async function fetchVideoMetadata(videoId: string): Promise<{
 }
 
 /**
- * Fetch and clean transcript via youtube-transcript
- * Decodes HTML entities, joins segments, caps length
+ * Calculate video duration in minutes from transcript segments
+ * youtube-transcript returns offset in milliseconds
  */
-async function fetchTranscript(videoId: string): Promise<string> {
+function calculateDurationMinutes(transcriptSegments: Array<{ text: string; offset: number; duration: number }>): number {
+  if (!transcriptSegments || transcriptSegments.length === 0) return 0;
+
+  const lastSegment = transcriptSegments[transcriptSegments.length - 1];
+  // offset is in milliseconds from youtube-transcript
+  const lastOffsetMs = lastSegment.offset;
+  const lastDurationMs = lastSegment.duration || 0;
+  const totalMs = lastOffsetMs + lastDurationMs;
+  const totalMinutes = Math.max(1, Math.round(totalMs / 60000)); // Convert ms to minutes, min 1
+
+  return totalMinutes;
+}
+
+/**
+ * Fetch and clean transcript via youtube-transcript
+ * Returns both cleaned text and duration in minutes
+ */
+async function fetchTranscript(videoId: string): Promise<{ text: string; durationMinutes: number }> {
   try {
     const transcriptSegments = await YoutubeTranscript.fetchTranscript(videoId);
 
     if (!transcriptSegments || transcriptSegments.length === 0) {
       throw new Error('Transcript is empty');
     }
+
+    // Calculate duration from segments
+    const durationMinutes = calculateDurationMinutes(transcriptSegments);
 
     // Join segments with space, decode common HTML entities
     const rawText = transcriptSegments
@@ -90,13 +108,12 @@ async function fetchTranscript(videoId: string): Promise<string> {
       .replace(/&lt;/g, '<')
       .replace(/&gt;/g, '>')
       .replace(/&nbsp;/g, ' ')
-      .replace(/\s+/g, ' ') // Collapse whitespace
+      .replace(/\s+/g, ' ')
       .trim();
 
-    return rawText;
+    return { text: rawText, durationMinutes };
   } catch (error) {
     if (error instanceof Error) {
-      // Check for common youtube-transcript errors
       if (error.message.includes('disabled') || error.message.includes('unavailable')) {
         throw new Error('Transcript unavailable: disabled, private, or age-restricted video');
       }
@@ -146,20 +163,22 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     // 3. Fetch metadata & transcript in parallel
-    const [metadata, transcript] = await Promise.all([
+    const [metadata, transcriptResult] = await Promise.all([
       fetchVideoMetadata(videoId),
       fetchTranscript(videoId),
     ]);
 
+    const { text: transcript, durationMinutes } = transcriptResult;
+
     // 4. Call Gemini analysis
     const analysis = await analyzeTranscript(transcript, metadata.title, metadata.author);
 
-    // 5. Attach video ID to analysis (was empty in transform)
+    // 5. Attach real video duration to analysis
+    analysis.durationSeconds = durationMinutes * 60;
     analysis.videoId = videoId;
     analysis.videoUrl = `https://www.youtube.com/watch?v=${videoId}`;
-    // Note: publishedAt, durationSeconds not available from oEmbed; keep defaults
 
-    // 6. Create complete SavedEpisode
+    // 6. Create complete SavedEpisode with real duration
     const savedEpisode = createSavedEpisode(
       analysis,
       videoId,
@@ -169,14 +188,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     );
 
     const totalTimeMs = Date.now() - startTime;
-    console.log(`[API] Processed ${videoId} in ${totalTimeMs}ms`);
+    console.log(`[API] Processed ${videoId} in ${totalTimeMs}ms (${durationMinutes} min video)`);
 
     return NextResponse.json(savedEpisode, { status: 200 });
   } catch (error) {
     const totalTimeMs = Date.now() - startTime;
     console.error(`[API] Error after ${totalTimeMs}ms:`, error);
 
-    // Handle known error types with appropriate status codes
     if (error instanceof Error) {
       const message = error.message;
 

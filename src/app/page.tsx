@@ -15,13 +15,12 @@ import {
   HelpCircle,
   BookOpen as BookOpenIcon,
   Search as SearchIcon,
-  Loader2,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { PipelineLoader } from "@/components/PipelineLoader";
 import { BentoDashboard } from "@/components/BentoDashboard";
 import { LibraryDrawer } from "@/components/LibraryDrawer";
-import { getSavedEpisodes, saveEpisode, updateEpisodeProgress, searchEpisodes } from "@/lib/storage";
+import { getSavedEpisodes, saveEpisode, updateEpisodeProgress } from "@/lib/storage";
 import type { SavedEpisode } from "@/types/mindpulse";
 
 type AppState = "idle" | "loading" | "ready" | "error";
@@ -181,7 +180,7 @@ export default function Home() {
       setError(err instanceof Error ? err.message : "An unexpected error occurred");
       setState("error");
     }
-  }, [url, saveEpisode]);
+  }, [url]);
 
   const handleProcessAnother = useCallback(() => {
     setEpisode(null);
@@ -531,9 +530,8 @@ export default function Home() {
                   episode={episode}
                   onProcessAnother={handleProcessAnother}
                   onToggleChallengeStep={handleToggleChallengeStep}
-                >
-                  {/* We need to pass onQuizComplete to ActiveQuiz through BentoDashboard */}
-                </BentoDashboard>
+                  onQuizComplete={handleQuizComplete}
+                />
               </motion.div>
             )}
 

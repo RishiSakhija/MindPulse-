@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ExternalLink,
@@ -17,9 +17,12 @@ import {
   Layers,
   Sparkles,
   HelpCircle,
+  Quote,
+  FileText,
+  ListChecks,
 } from "lucide-react";
 import { clsx } from "clsx";
-import type { SavedEpisode, MentalModel, ActionChallenge } from "@/types/mindpulse";
+import type { SavedEpisode, MentalModel, ActionChallenge, EpisodeSummary } from "@/types/mindpulse";
 import { ActiveQuiz } from "./ActiveQuiz";
 import { FlashcardDeck } from "./FlashcardDeck";
 
@@ -49,6 +52,11 @@ export function BentoDashboard({ episode, onToggleChallengeStep, onProcessAnothe
   const quizQuestions = analysis.quizQuestions || [];
   const flashcards = analysis.flashcards || [];
   const actionChallenge = analysis.actionChallenges?.[0];
+  const summary = analysis.summary;
+
+  // Calculate duration for display
+  const durationMinutes = episode.durationMinutes || (analysis.durationSeconds > 0 ? Math.round(analysis.durationSeconds / 60) : 0);
+  const estimatedMinutesSaved = Math.max(1, Math.round(durationMinutes * 0.85));
 
   return (
     <motion.div
@@ -60,21 +68,73 @@ export function BentoDashboard({ episode, onToggleChallengeStep, onProcessAnothe
       aria-label="Episode Dashboard"
     >
       {/* Episode Header Card */}
-      <EpisodeHeaderCard episode={episode} onProcessAnother={onProcessAnother} />
+      <EpisodeHeaderCard
+        episode={episode}
+        onProcessAnother={onProcessAnother}
+        durationMinutes={durationMinutes}
+        estimatedMinutesSaved={estimatedMinutesSaved}
+      />
 
-      {/* Bento Grid Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Left Column - 8/12 on lg */}
-        <div className="lg:col-span-8 space-y-4">
-          {/* Executive Hook Hero Card */}
-          <ExecutiveHookCard analysis={analysis} />
+      {/* Main Content - Single Column for Reading Flow */}
+      <div className="space-y-6 max-w-4xl mx-auto">
+        {/* ==========================================
+            PRIMARY SECTION: SUMMARY & KEY NOTES
+            ========================================== */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.1, duration: 0.4 }}
+          className="space-y-6"
+        >
+          {/* Executive Overview Card */}
+          <ExecutiveOverviewCard
+            analysis={analysis}
+            summary={summary}
+          />
 
-          {/* Mental Models Grid */}
+          {/* Key Points (TL;DR Highlights) */}
+          {summary?.keyPoints?.length && (
+            <KeyPointsCard keyPoints={summary.keyPoints} />
+          )}
+
+          {/* Detailed Key Notes (Topic-by-Topic Breakdown) */}
+          {summary?.keyNotes?.length && (
+            <KeyNotesCard keyNotes={summary.keyNotes} />
+          )}
+
+          {/* Notable Quotes */}
+          {summary?.notableQuotes?.length && (
+            <NotableQuotesCard quotes={summary.notableQuotes} />
+          )}
+
+          {/* Fallback for old episodes without summary */}
+          {!summary && analysis.keyTakeaways?.length && (
+            <LegacyTakeawaysCard keyTakeaways={analysis.keyTakeaways} />
+          )}
+        </motion.div>
+
+        {/* ==========================================
+            SECONDARY SECTION: ACTIVE RECALL & PRACTICE
+            ========================================== */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.2, duration: 0.4 }}
+          className="space-y-6"
+        >
+          <SectionHeader
+            title="Active Recall & Practice"
+            subtitle="Test your understanding and reinforce learning"
+            icon={<Brain className="w-5 h-5" />}
+          />
+
+          {/* Mental Models Grid (Expanded by Default) */}
           {mentalModels.length > 0 && (
             <MentalModelsGrid
               models={mentalModels}
               expandedModels={expandedModels}
               onToggleExpand={setExpandedModels}
+              defaultExpanded={true}
             />
           )}
 
@@ -95,18 +155,19 @@ export function BentoDashboard({ episode, onToggleChallengeStep, onProcessAnothe
             onQuizComplete={onQuizComplete}
             onMasteryChange={handleMasteryChangeCallback}
           />
-        </div>
-
-        {/* Right Column - 4/12 on lg (Sidebar) */}
-        <aside className="lg:col-span-4 space-y-4">
-          <ProgressSidebar
-            episode={episode}
-            mentalModelsCount={mentalModels.length}
-            quizCount={quizQuestions.length}
-            flashcardCount={flashcards.length}
-          />
-        </aside>
+        </motion.div>
       </div>
+
+      {/* Sidebar - Only on Large Screens */}
+      <aside className="hidden lg:block lg:fixed lg:top-24 lg:right-8 lg:w-72 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto lg:space-y-4">
+        <ProgressSidebar
+          episode={episode}
+          mentalModelsCount={mentalModels.length}
+          quizCount={quizQuestions.length}
+          flashcardCount={flashcards.length}
+          durationMinutes={durationMinutes}
+        />
+      </aside>
     </motion.div>
   );
 }
@@ -117,11 +178,12 @@ export function BentoDashboard({ episode, onToggleChallengeStep, onProcessAnothe
 interface EpisodeHeaderCardProps {
   episode: SavedEpisode;
   onProcessAnother?: () => void;
+  durationMinutes: number;
+  estimatedMinutesSaved: number;
 }
 
-function EpisodeHeaderCard({ episode, onProcessAnother }: EpisodeHeaderCardProps) {
+function EpisodeHeaderCard({ episode, onProcessAnother, durationMinutes, estimatedMinutesSaved }: EpisodeHeaderCardProps) {
   const { analysis } = episode;
-  const timeSaved = analysis.mentalModels?.reduce((acc) => acc + 5, 0) || 15;
 
   return (
     <motion.div
@@ -162,18 +224,21 @@ function EpisodeHeaderCard({ episode, onProcessAnother }: EpisodeHeaderCardProps
           <p className="text-sm text-muted-foreground flex items-center gap-1">
             <span>{analysis.channelName}</span>
             <span>•</span>
-            <span className="font-mono">{formatDuration(analysis.durationSeconds)}</span>
+            <span className="font-mono">{durationMinutes} min watch</span>
           </p>
         </div>
       </div>
 
       <div className="flex items-center gap-3 sm:ml-auto">
+        {/* Clean Duration Badge */}
         <div className={clsx(
           "px-4 py-2 rounded-xl font-medium flex items-center gap-2",
           "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
         )}>
           <Clock className="w-4 h-4" />
-          <span className="font-mono">~{timeSaved} min saved</span>
+          <span className="font-mono">
+            ⏱️ {durationMinutes}m video • Saves ~{estimatedMinutesSaved}m
+          </span>
         </div>
         {onProcessAnother && (
           <motion.button
@@ -192,114 +257,292 @@ function EpisodeHeaderCard({ episode, onProcessAnother }: EpisodeHeaderCardProps
 }
 
 /* ==========================================
-   EXECUTIVE HOOK HERO CARD
+   EXECUTIVE OVERVIEW CARD
    ========================================== */
-interface ExecutiveHookCardProps {
+interface ExecutiveOverviewCardProps {
   analysis: SavedEpisode["analysis"];
+  summary?: EpisodeSummary;
 }
 
-function ExecutiveHookCard({ analysis }: ExecutiveHookCardProps) {
-  // Extract core thesis and paradigm shift from executiveHook string
-  const hookParts = analysis.executiveHook?.split(". ") || [];
-  const coreThesis = hookParts[0] || analysis.executiveHook || "Key insight extracted from the episode.";
-  const paradigmShift = hookParts[1] || "This reframes how you approach the topic.";
+function ExecutiveOverviewCard({ analysis, summary }: ExecutiveOverviewCardProps) {
+  const overview = summary?.overview || analysis.executiveHook;
+  const paradigmShift = summary ? "" : (analysis.executiveHook?.split(". ")[1] || "This reframes how you approach the topic.");
 
   return (
     <motion.div
       className="relative glass-card-hover rounded-2xl p-6 overflow-hidden"
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.15 }}
     >
       {/* Ambient glow */}
       <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/5 via-transparent to-violet-500/5 pointer-events-none" />
 
-      <div className="relative flex flex-col sm:flex-row sm:items-start sm:justify-between gap-6">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-3">
-            <div className="p-1.5 rounded-lg bg-accent/15">
-              <Target className="w-4 h-4 text-accent" />
-            </div>
-            <span className="text-sm font-medium text-accent uppercase tracking-wider font-mono">
-              60-Second Executive Hook
-            </span>
+      <div className="relative">
+        <div className="flex items-center gap-2 mb-4">
+          <div className="p-1.5 rounded-lg bg-accent/15">
+            <Target className="w-4 h-4 text-accent" />
           </div>
-          <motion.p
-            className="text-lg sm:text-xl font-medium leading-relaxed text-foreground"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-          >
-            {coreThesis}
-          </motion.p>
+          <span className="text-sm font-medium text-accent uppercase tracking-wider font-mono">
+            Executive Overview
+          </span>
         </div>
 
-        {/* Paradigm Shift Callout */}
-        <motion.div
-          className={clsx(
-            "flex-shrink-0 w-full sm:w-72 p-4 rounded-xl border",
-            "bg-violet-500/10 border-violet-500/30"
-          )}
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ delay: 0.25 }}
-        >
-          <div className="flex items-center gap-2 mb-2">
-            <Lightbulb className="w-4 h-4 text-violet-400" />
-            <span className="text-xs font-semibold text-violet-400 uppercase tracking-wider font-mono">
-              Paradigm Shift
-            </span>
-          </div>
-          <p className="text-sm text-violet-300 leading-relaxed">
-            {paradigmShift}
-          </p>
-        </motion.div>
-      </div>
-
-      {/* Key Takeaways Preview */}
-      {analysis.keyTakeaways && analysis.keyTakeaways.length > 0 && (
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="mt-6 pt-6 border-t border-border"
+          transition={{ delay: 0.1 }}
+          className="prose prose-invert max-w-none text-foreground/90 leading-relaxed"
         >
-          <div className="flex items-center gap-2 mb-3">
-            <Sparkles className="w-4 h-4 text-muted-foreground" />
-            <span className="text-sm font-medium text-muted-foreground uppercase tracking-wider font-mono">
-              Key Takeaways
-            </span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {analysis.keyTakeaways.slice(0, 4).map((takeaway, idx) => (
-              <motion.div
-                key={idx}
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.35 + idx * 0.05 }}
-                className="flex items-start gap-2 text-sm text-muted-foreground/80"
-              >
-                <span className="flex-shrink-0 w-1.5 h-1.5 rounded-full bg-accent/50 mt-1.5" />
-                <span>{takeaway}</span>
-              </motion.div>
-            ))}
-          </div>
+          <p className="text-lg leading-relaxed mb-4">{overview}</p>
+          {paradigmShift && (
+            <div className={clsx(
+              "mt-4 p-4 rounded-xl border",
+              "bg-violet-500/10 border-violet-500/30"
+            )}>
+              <div className="flex items-center gap-2 mb-2">
+                <Lightbulb className="w-4 h-4 text-violet-400" />
+                <span className="text-xs font-semibold text-violet-400 uppercase tracking-wider font-mono">
+                  Paradigm Shift
+                </span>
+              </div>
+              <p className="text-sm text-violet-300 leading-relaxed">{paradigmShift}</p>
+            </div>
+          )}
         </motion.div>
-      )}
+      </div>
     </motion.div>
   );
 }
 
 /* ==========================================
-   MENTAL MODELS GRID
+   KEY POINTS CARD (TL;DR HIGHLIGHTS)
+   ========================================== */
+interface KeyPointsCardProps {
+  keyPoints: string[];
+}
+
+function KeyPointsCard({ keyPoints }: KeyPointsCardProps) {
+  return (
+    <motion.div
+      className="glass-card-hover rounded-2xl p-6"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.15 }}
+    >
+      <div className="flex items-center gap-2 mb-4">
+        <div className="p-1.5 rounded-lg bg-blue-500/15">
+          <ListChecks className="w-4 h-4 text-blue-400" />
+        </div>
+        <h3 className="font-semibold text-foreground">Key Points (TL;DR)</h3>
+        <span className="px-2 py-0.5 rounded-full text-xs font-mono font-medium bg-blue-500/15 text-blue-400 border border-blue-500/30">
+          {keyPoints.length} takeaways
+        </span>
+      </div>
+
+      <div className="space-y-3">
+        {keyPoints.map((point, idx) => (
+          <motion.div
+            key={idx}
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.2 + idx * 0.05 }}
+            className="flex items-start gap-3 p-4 rounded-xl bg-card border border-card-border"
+          >
+            <div className="flex-shrink-0 w-8 h-8 rounded-full bg-blue-500/15 flex items-center justify-center font-bold text-sm font-mono text-blue-400">
+              {idx + 1}
+            </div>
+            <p className="flex-1 text-foreground leading-relaxed">{point}</p>
+          </motion.div>
+        ))}
+      </div>
+    </motion.div>
+  );
+}
+
+/* ==========================================
+   KEY NOTES CARD (TOPIC-BY-TOPIC BREAKDOWN)
+   ========================================== */
+interface KeyNotesCardProps {
+  keyNotes: EpisodeSummary["keyNotes"];
+}
+
+function KeyNotesCard({ keyNotes }: KeyNotesCardProps) {
+  return (
+    <motion.div
+      className="glass-card-hover rounded-2xl p-6"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.2 }}
+    >
+      <div className="flex items-center gap-2 mb-4">
+        <div className="p-1.5 rounded-lg bg-violet-500/15">
+          <FileText className="w-4 h-4 text-violet-400" />
+        </div>
+        <h3 className="font-semibold text-foreground">Detailed Key Notes</h3>
+        <span className="px-2 py-0.5 rounded-full text-xs font-mono font-medium bg-violet-500/15 text-violet-400 border border-violet-500/30">
+          {keyNotes.length} topics
+        </span>
+      </div>
+
+      <div className="space-y-6">
+        {keyNotes.map((note, idx) => (
+          <motion.div
+            key={idx}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.25 + idx * 0.06 }}
+            className="space-y-4"
+          >
+            {/* Topic Header */}
+            <div className="flex items-start gap-3">
+              <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-violet-500/15 flex items-center justify-center font-bold text-sm font-mono text-violet-400">
+                {idx + 1}
+              </div>
+              <div className="flex-1">
+                <h4 className="text-lg font-semibold text-foreground">{note.topic}</h4>
+                <p className="text-sm text-muted-foreground/80 mt-1">{note.summary}</p>
+              </div>
+            </div>
+
+            {/* Bullets */}
+            <div className="ml-10 space-y-2 border-l-2 border-violet-500/20 pl-4">
+              {note.bullets.map((bullet, bIdx) => (
+                <motion.div
+                  key={bIdx}
+                  initial={{ opacity: 0, x: -10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: 0.3 + idx * 0.06 + bIdx * 0.03 }}
+                  className="flex items-start gap-2 text-sm text-foreground/90 leading-relaxed"
+                >
+                  <span className="flex-shrink-0 w-1.5 h-1.5 rounded-full bg-violet-500 mt-1.5" />
+                  <span>{bullet}</span>
+                </motion.div>
+              ))}
+            </div>
+          </motion.div>
+        ))}
+      </div>
+    </motion.div>
+  );
+}
+
+/* ==========================================
+   NOTABLE QUOTES CARD
+   ========================================== */
+interface NotableQuotesCardProps {
+  quotes: string[];
+}
+
+function NotableQuotesCard({ quotes }: NotableQuotesCardProps) {
+  return (
+    <motion.div
+      className="glass-card-hover rounded-2xl p-6"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.25 }}
+    >
+      <div className="flex items-center gap-2 mb-4">
+        <div className="p-1.5 rounded-lg bg-amber-500/15">
+          <Quote className="w-4 h-4 text-amber-400" />
+        </div>
+        <h3 className="font-semibold text-foreground">Notable Takeaways</h3>
+        <span className="px-2 py-0.5 rounded-full text-xs font-mono font-medium bg-amber-500/15 text-amber-400 border border-amber-500/30">
+          {quotes.length} quotes
+        </span>
+      </div>
+
+      <div className="space-y-4">
+        {quotes.map((quote, idx) => (
+          <motion.blockquote
+            key={idx}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.3 + idx * 0.08 }}
+            className="relative pl-6 border-l-4 border-amber-500/40 bg-amber-500/5 rounded-r-xl py-3"
+          >
+            <p className="text-foreground/90 italic leading-relaxed">&quot;{quote}&quot;</p>
+          </motion.blockquote>
+        ))}
+      </div>
+    </motion.div>
+  );
+}
+
+/* ==========================================
+   LEGACY TAKEAWAYS CARD (FALLBACK FOR OLD EPISODES)
+   ========================================== */
+interface LegacyTakeawaysCardProps {
+  keyTakeaways: string[];
+}
+
+function LegacyTakeawaysCard({ keyTakeaways }: LegacyTakeawaysCardProps) {
+  return (
+    <motion.div
+      className="glass-card-hover rounded-2xl p-6"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.15 }}
+    >
+      <div className="flex items-center gap-2 mb-4">
+        <div className="p-1.5 rounded-lg bg-muted">
+          <Sparkles className="w-4 h-4 text-muted-foreground" />
+        </div>
+        <h3 className="font-semibold text-foreground">Key Takeaways</h3>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {keyTakeaways.map((takeaway, idx) => (
+          <motion.div
+            key={idx}
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.2 + idx * 0.05 }}
+            className="flex items-start gap-2 text-sm text-muted-foreground/80 p-3 rounded-lg bg-card border border-card-border"
+          >
+            <span className="flex-shrink-0 w-1.5 h-1.5 rounded-full bg-accent/50 mt-1.5" />
+            <span>{takeaway}</span>
+          </motion.div>
+        ))}
+      </div>
+    </motion.div>
+  );
+}
+
+/* ==========================================
+   SECTION HEADER
+   ========================================== */
+interface SectionHeaderProps {
+  title: string;
+  subtitle: string;
+  icon: React.ReactNode;
+}
+
+function SectionHeader({ title, subtitle, icon }: SectionHeaderProps) {
+  return (
+    <div className="flex items-center gap-3 p-4 rounded-xl bg-card border border-card-border">
+      <div className="p-2 rounded-lg bg-accent/15">
+        {icon}
+      </div>
+      <div>
+        <h2 className="font-semibold text-foreground">{title}</h2>
+        <p className="text-sm text-muted-foreground">{subtitle}</p>
+      </div>
+    </div>
+  );
+}
+
+/* ==========================================
+   MENTAL MODELS GRID (EXPANDED BY DEFAULT)
    ========================================== */
 interface MentalModelsGridProps {
   models: MentalModel[];
   expandedModels: Set<number>;
   onToggleExpand: React.Dispatch<React.SetStateAction<Set<number>>>;
+  defaultExpanded?: boolean;
 }
 
-function MentalModelsGrid({ models, expandedModels, onToggleExpand }: MentalModelsGridProps) {
+function MentalModelsGrid({ models, expandedModels, onToggleExpand, defaultExpanded = false }: MentalModelsGridProps) {
+  // Initialize expanded state if defaultExpanded and no manual toggles yet
+  const [isDefaultExpanded, setIsDefaultExpanded] = useState(defaultExpanded);
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -325,13 +568,16 @@ function MentalModelsGrid({ models, expandedModels, onToggleExpand }: MentalMode
             key={model.id || idx}
             model={model}
             index={idx}
-            isExpanded={expandedModels.has(idx)}
-            onToggle={() => onToggleExpand((prev) => {
-              const next = new Set(prev);
-              if (next.has(idx)) next.delete(idx);
-              else next.add(idx);
-              return next;
-            })}
+            isExpanded={isDefaultExpanded ? true : expandedModels.has(idx)}
+            onToggle={() => {
+              setIsDefaultExpanded(false);
+              onToggleExpand((prev) => {
+                const next = new Set(prev);
+                if (next.has(idx)) next.delete(idx);
+                else next.add(idx);
+                return next;
+              });
+            }}
           />
         ))}
       </div>
@@ -723,9 +969,10 @@ interface ProgressSidebarProps {
   mentalModelsCount: number;
   quizCount: number;
   flashcardCount: number;
+  durationMinutes: number;
 }
 
-function ProgressSidebar({ episode, mentalModelsCount, quizCount, flashcardCount }: ProgressSidebarProps) {
+function ProgressSidebar({ episode, mentalModelsCount, quizCount, flashcardCount, durationMinutes }: ProgressSidebarProps) {
   const { analysis } = episode;
 
   return (
@@ -770,16 +1017,8 @@ function ProgressSidebar({ episode, mentalModelsCount, quizCount, flashcardCount
         </div>
 
         <div className="mt-6 pt-4 border-t border-border">
-          <p className="text-xs text-muted-foreground mb-3">Overall Progress</p>
-          <div className="h-2 bg-muted rounded-full overflow-hidden">
-            <motion.div
-              className="h-full bg-gradient-to-r from-violet-500 via-blue-500 to-emerald-500 rounded-full"
-              initial={{ width: 0 }}
-              animate={{ width: "65%" }}
-              transition={{ delay: 0.5, duration: 1, ease: "easeOut" }}
-            />
-          </div>
-          <p className="text-xs text-muted-foreground mt-1 text-right">65% Complete</p>
+          <p className="text-xs text-muted-foreground mb-3">Video Duration</p>
+          <p className="text-2xl font-bold font-mono tabular-nums text-foreground">{durationMinutes} min</p>
         </div>
       </motion.div>
 
@@ -795,7 +1034,7 @@ function ProgressSidebar({ episode, mentalModelsCount, quizCount, flashcardCount
           Episode Details
         </h3>
         <div className="space-y-3 text-sm">
-          <MetaRow label="Duration" value={formatDuration(analysis.durationSeconds)} />
+          <MetaRow label="Duration" value={`${durationMinutes} min`} />
           <MetaRow label="Processed" value={formatDate(analysis.processedAt)} />
           <MetaRow label="Channel" value={analysis.channelName} />
           <MetaRow label="Models Found" value={mentalModelsCount.toString()} />
@@ -850,14 +1089,6 @@ function MetaRow({ label, value }: MetaRowProps) {
 /* ==========================================
    UTILITIES
    ========================================== */
-function formatDuration(seconds: number): string {
-  if (!seconds || seconds < 60) return "< 1 min";
-  const mins = Math.floor(seconds / 60);
-  const hrs = Math.floor(mins / 60);
-  if (hrs > 0) return `${hrs}h ${mins % 60}m`;
-  return `${mins} min`;
-}
-
 function formatDate(isoString: string): string {
   try {
     return new Date(isoString).toLocaleDateString("en-US", {
